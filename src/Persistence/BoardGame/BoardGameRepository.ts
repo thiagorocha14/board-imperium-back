@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { DataSource, In } from 'typeorm';
+import { DataSource, In, type SelectQueryBuilder } from 'typeorm';
 import type { BoardGameDrawFilters } from '../../Domain/BoardGame/Draw/BoardGameDrawFilters.js';
 import type { IBoardGameRepository } from '../../Domain/BoardGame/IBoardGameRepository.js';
+import type { BoardGameListFilters } from '../../Domain/BoardGame/List/BoardGameListFilters.js';
 import type { BoardGame } from '../../Domain/BoardGame/BoardGame.js';
 import {
     ConflictError,
@@ -21,6 +22,8 @@ import {
 import { transactionContext } from '../TransactionContext.js';
 import { BoardGameCategoryEntity } from './BoardGameCategoryEntity.js';
 import { BoardGameEntity } from './BoardGameEntity.js';
+import { BoardGameLudopediaCategoryEntity } from './BoardGameLudopediaCategoryEntity.js';
+import { BoardGameLudopediaMechanicEntity } from './BoardGameLudopediaMechanicEntity.js';
 import { BoardGameMechanicEntity } from './BoardGameMechanicEntity.js';
 
 @Injectable()
@@ -55,13 +58,36 @@ export class BoardGameRepository implements IBoardGameRepository {
         userId: string,
         page: number,
         pageSize: number,
+        filters: BoardGameListFilters = {},
     ): Promise<Page<BoardGame>> {
-        const [entities, totalItems] = await this.games().findAndCount({
-            where: { userId },
-            order: { createdAt: 'DESC' },
-            skip: (page - 1) * pageSize,
-            take: pageSize,
-        });
+        if (
+            filters.categoryId === undefined &&
+            filters.mechanicId === undefined
+        ) {
+            const [entities, totalItems] = await this.games().findAndCount({
+                where: { userId },
+                order: { createdAt: 'DESC' },
+                skip: (page - 1) * pageSize,
+                take: pageSize,
+            });
+            return {
+                items: await this.withLinks(entities),
+                page,
+                pageSize,
+                totalItems,
+            };
+        }
+
+        const query = this.games()
+            .createQueryBuilder('game')
+            .where('game.user_id = :userId', { userId });
+        this.applySystemTaxonomy(query, filters);
+        const [entities, totalItems] = await query
+            .distinct(true)
+            .orderBy('game.created_at', 'DESC')
+            .skip((page - 1) * pageSize)
+            .take(pageSize)
+            .getManyAndCount();
         return {
             items: await this.withLinks(entities),
             page,
@@ -88,27 +114,7 @@ export class BoardGameRepository implements IBoardGameRepository {
             .distinct(true)
             .where('game.user_id = :userId', { userId });
 
-        if (filters.level !== undefined) {
-            candidates.andWhere('game.level = :level', {
-                level: filters.level,
-            });
-        }
-        if (filters.categoryId !== undefined) {
-            candidates.innerJoin(
-                BoardGameCategoryEntity,
-                'category',
-                'category.board_game_id = game.id AND category.category_id = :categoryId',
-                { categoryId: filters.categoryId },
-            );
-        }
-        if (filters.mechanicId !== undefined) {
-            candidates.innerJoin(
-                BoardGameMechanicEntity,
-                'mechanic',
-                'mechanic.board_game_id = game.id AND mechanic.mechanic_id = :mechanicId',
-                { mechanicId: filters.mechanicId },
-            );
-        }
+        this.applySystemTaxonomy(candidates, filters);
 
         const parameters = candidates.getParameters();
         const row = await this.manager()
@@ -158,6 +164,42 @@ export class BoardGameRepository implements IBoardGameRepository {
                     })),
                 );
             }
+            await manager
+                .getRepository(BoardGameLudopediaCategoryEntity)
+                .delete({
+                    boardGameId: game.id,
+                });
+            await manager
+                .getRepository(BoardGameLudopediaMechanicEntity)
+                .delete({
+                    boardGameId: game.id,
+                });
+            if (game.ludopediaCategories.length > 0) {
+                await manager
+                    .getRepository(BoardGameLudopediaCategoryEntity)
+                    .insert(
+                        game.ludopediaCategories.map((category) => ({
+                            boardGameId: game.id,
+                            ludopediaCategoryId: category.id,
+                            name: category.name,
+                            createdAt: game.updatedAt,
+                            updatedAt: game.updatedAt,
+                        })),
+                    );
+            }
+            if (game.ludopediaMechanics.length > 0) {
+                await manager
+                    .getRepository(BoardGameLudopediaMechanicEntity)
+                    .insert(
+                        game.ludopediaMechanics.map((mechanic) => ({
+                            boardGameId: game.id,
+                            ludopediaMechanicId: mechanic.id,
+                            name: mechanic.name,
+                            createdAt: game.updatedAt,
+                            updatedAt: game.updatedAt,
+                        })),
+                    );
+            }
         } catch (error) {
             if (isDuplicateKey(error)) {
                 throw new ConflictError('Board game name already exists');
@@ -190,6 +232,12 @@ export class BoardGameRepository implements IBoardGameRepository {
         const mechanics = await this.manager()
             .getRepository(BoardGameMechanicEntity)
             .find({ where: { boardGameId: In(ids) } });
+        const ludopediaCategories = await this.manager()
+            .getRepository(BoardGameLudopediaCategoryEntity)
+            .find({ where: { boardGameId: In(ids) } });
+        const ludopediaMechanics = await this.manager()
+            .getRepository(BoardGameLudopediaMechanicEntity)
+            .find({ where: { boardGameId: In(ids) } });
         return entities.map((entity) =>
             toBoardGame(
                 entity,
@@ -199,8 +247,45 @@ export class BoardGameRepository implements IBoardGameRepository {
                 mechanics
                     .filter((link) => link.boardGameId === entity.id)
                     .map((link) => link.mechanicId),
+                ludopediaCategories
+                    .filter((link) => link.boardGameId === entity.id)
+                    .map((link) => ({
+                        id: link.ludopediaCategoryId,
+                        name: link.name,
+                    })),
+                ludopediaMechanics
+                    .filter((link) => link.boardGameId === entity.id)
+                    .map((link) => ({
+                        id: link.ludopediaMechanicId,
+                        name: link.name,
+                    })),
             ),
         );
+    }
+
+    private applySystemTaxonomy(
+        query: SelectQueryBuilder<BoardGameEntity>,
+        filters: BoardGameDrawFilters | BoardGameListFilters,
+    ): void {
+        if ('level' in filters && filters.level !== undefined) {
+            query.andWhere('game.level = :level', { level: filters.level });
+        }
+        if (filters.categoryId !== undefined) {
+            query.innerJoin(
+                BoardGameCategoryEntity,
+                'category',
+                'category.board_game_id = game.id AND category.category_id = :categoryId',
+                { categoryId: filters.categoryId },
+            );
+        }
+        if (filters.mechanicId !== undefined) {
+            query.innerJoin(
+                BoardGameMechanicEntity,
+                'mechanic',
+                'mechanic.board_game_id = game.id AND mechanic.mechanic_id = :mechanicId',
+                { mechanicId: filters.mechanicId },
+            );
+        }
     }
 
     private games() {

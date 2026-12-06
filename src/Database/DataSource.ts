@@ -5,10 +5,14 @@ import { UserCredentialEntity } from '../Persistence/Auth/UserCredentialEntity.j
 import { UserIdentityEntity } from '../Persistence/Auth/UserIdentityEntity.js';
 import { BoardGameCategoryEntity } from '../Persistence/BoardGame/BoardGameCategoryEntity.js';
 import { BoardGameEntity } from '../Persistence/BoardGame/BoardGameEntity.js';
+import { BoardGameLudopediaCategoryEntity } from '../Persistence/BoardGame/BoardGameLudopediaCategoryEntity.js';
+import { BoardGameLudopediaMechanicEntity } from '../Persistence/BoardGame/BoardGameLudopediaMechanicEntity.js';
 import { BoardGameMechanicEntity } from '../Persistence/BoardGame/BoardGameMechanicEntity.js';
 import { CategoryEntity } from '../Persistence/Category/CategoryEntity.js';
 import { MechanicEntity } from '../Persistence/Mechanic/MechanicEntity.js';
 import { UserEntity } from '../Persistence/User/UserEntity.js';
+import { CreateBoardGameLudopediaTaxonomy1760400000000 } from './Migrations/1760400000000-CreateBoardGameLudopediaTaxonomy.js';
+import { SeedSystemMechanics1760500000000 } from './Migrations/1760500000000-SeedSystemMechanics.js';
 import { CreateUserCredentials1760300000000 } from './Migrations/1760300000000-CreateUserCredentials.js';
 import { AddBoardGameLevelPurchaseAndImage1760100000000 } from './Migrations/1760100000000-AddBoardGameLevelPurchaseAndImage.js';
 import { ChangeBoardGameLevelToInteger1760200000000 } from './Migrations/1760200000000-ChangeBoardGameLevelToInteger.js';
@@ -41,6 +45,8 @@ const dataSource = new DataSource({
         BoardGameEntity,
         BoardGameCategoryEntity,
         BoardGameMechanicEntity,
+        BoardGameLudopediaCategoryEntity,
+        BoardGameLudopediaMechanicEntity,
         CategoryEntity,
         MechanicEntity,
     ],
@@ -49,6 +55,8 @@ const dataSource = new DataSource({
         AddBoardGameLevelPurchaseAndImage1760100000000,
         ChangeBoardGameLevelToInteger1760200000000,
         CreateUserCredentials1760300000000,
+        CreateBoardGameLudopediaTaxonomy1760400000000,
+        SeedSystemMechanics1760500000000,
     ],
     migrationsTransactionMode: 'none',
 });

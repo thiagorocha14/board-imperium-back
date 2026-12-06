@@ -84,6 +84,8 @@ describe('PATCH /board-games/:id', () => {
             'imageUrl',
             'categoryIds',
             'mechanicIds',
+            'ludopediaCategories',
+            'ludopediaMechanics',
             'createdAt',
             'updatedAt',
         ]);
@@ -221,6 +223,67 @@ describe('PATCH /board-games/:id', () => {
         expect(catan.mechanicIds).toEqual([]);
         expect(repository.saved).toEqual([]);
     });
+
+    it('replaces system links and the ludopedia snapshot when both are sent', async () => {
+        const party = Category.create({
+            userId: 'owner',
+            name: 'Festa',
+            now: createdAt,
+        });
+        const drafting = mechanic(draftingId, 'Drafting');
+        const catan = game({
+            userId: 'owner',
+            name: 'Catan',
+            level: 3,
+            categoryIds: [strategyId],
+            mechanicIds: [familyId],
+            ludopediaCategories: [{ id: 1, name: 'Antiga' }],
+            ludopediaMechanics: [{ id: 2, name: 'Antiga' }],
+        });
+        const repository = new RecordingBoardGames([catan]);
+
+        const body = await update(repository, [party], [drafting]).execute(
+            owner,
+            catan.id,
+            {
+                categoryIds: [party.id],
+                mechanicIds: [draftingId],
+                ludopediaCategories: [{ id: 10, name: 'Estratégia' }],
+                ludopediaMechanics: [{ id: 20, name: 'Cooperativo' }],
+            },
+        );
+
+        expect(body.categoryIds).toEqual([party.id]);
+        expect(body.mechanicIds).toEqual([draftingId]);
+        expect(body.ludopediaCategories).toEqual([
+            { id: 10, name: 'Estratégia' },
+        ]);
+        expect(body.ludopediaMechanics).toEqual([
+            { id: 20, name: 'Cooperativo' },
+        ]);
+        expect(repository.saved).toEqual([catan]);
+    });
+
+    it('clears the ludopedia snapshot when an empty list is sent', async () => {
+        const catan = game({
+            userId: 'owner',
+            name: 'Catan',
+            level: 3,
+            categoryIds: [strategyId],
+            ludopediaCategories: [{ id: 10, name: 'Estratégia' }],
+            ludopediaMechanics: [{ id: 20, name: 'Cooperativo' }],
+        });
+        const repository = new RecordingBoardGames([catan]);
+
+        const body = await update(repository).execute(owner, catan.id, {
+            ludopediaCategories: [],
+            ludopediaMechanics: [],
+        });
+
+        expect(body.categoryIds).toEqual([strategyId]);
+        expect(body.ludopediaCategories).toEqual([]);
+        expect(body.ludopediaMechanics).toEqual([]);
+    });
 });
 
 function update(
@@ -244,6 +307,8 @@ function game(input: {
     level: number;
     categoryIds?: readonly string[];
     mechanicIds?: readonly string[];
+    ludopediaCategories?: { id: number; name: string }[];
+    ludopediaMechanics?: { id: number; name: string }[];
 }): BoardGame {
     return BoardGame.create({
         userId: input.userId,
@@ -257,6 +322,8 @@ function game(input: {
         imageUrl: 'https://exemplo.com/jogo.jpg',
         categoryIds: input.categoryIds ?? [],
         mechanicIds: input.mechanicIds ?? [],
+        ludopediaCategories: input.ludopediaCategories,
+        ludopediaMechanics: input.ludopediaMechanics,
         now: createdAt,
     });
 }

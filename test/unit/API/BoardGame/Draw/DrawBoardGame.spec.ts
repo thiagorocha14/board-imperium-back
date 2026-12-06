@@ -57,6 +57,8 @@ describe('GET /board-games/draw', () => {
             'imageUrl',
             'categoryIds',
             'mechanicIds',
+            'ludopediaCategories',
+            'ludopediaMechanics',
             'createdAt',
             'updatedAt',
         ]);

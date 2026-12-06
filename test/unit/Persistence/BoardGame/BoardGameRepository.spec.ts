@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { In, type DataSource } from 'typeorm';
+import { BoardGame } from '../../../../src/Domain/BoardGame/BoardGame.js';
 import type { BoardGameDrawFilters } from '../../../../src/Domain/BoardGame/Draw/BoardGameDrawFilters.js';
 import { BoardGameCategoryEntity } from '../../../../src/Persistence/BoardGame/BoardGameCategoryEntity.js';
 import { BoardGameEntity } from '../../../../src/Persistence/BoardGame/BoardGameEntity.js';
+import { BoardGameLudopediaCategoryEntity } from '../../../../src/Persistence/BoardGame/BoardGameLudopediaCategoryEntity.js';
+import { BoardGameLudopediaMechanicEntity } from '../../../../src/Persistence/BoardGame/BoardGameLudopediaMechanicEntity.js';
 import { BoardGameMechanicEntity } from '../../../../src/Persistence/BoardGame/BoardGameMechanicEntity.js';
 import { BoardGameRepository } from '../../../../src/Persistence/BoardGame/BoardGameRepository.js';
 
@@ -174,13 +177,15 @@ describe('BoardGameRepository.drawForUser', () => {
         ]);
     });
 
-    it('returns the drawn game with its categories and mechanics for the same user', async () => {
+    it('returns the drawn game with system links and the ludopedia snapshot', async () => {
         const entity = drawnEntity();
         const query = new RecordingQuery(
             { id: entity.id },
             entity,
             [categoryId],
             [mechanicId],
+            [{ id: 15, name: 'Estratégia' }],
+            [{ id: 3, name: 'Colecionar' }],
         );
 
         const game = await new BoardGameRepository(
@@ -190,9 +195,39 @@ describe('BoardGameRepository.drawForUser', () => {
         expect(query.findOneWhere).toEqual({ id: entity.id, userId: 'user-1' });
         expect(query.categoryWhere).toEqual({ boardGameId: In([entity.id]) });
         expect(query.mechanicWhere).toEqual({ boardGameId: In([entity.id]) });
+        expect(query.ludopediaCategoryWhere).toEqual({
+            boardGameId: In([entity.id]),
+        });
+        expect(query.ludopediaMechanicWhere).toEqual({
+            boardGameId: In([entity.id]),
+        });
+        expect(
+            query.candidateSteps.filter((step) => step[0] === 'innerJoin'),
+        ).toEqual([
+            [
+                'innerJoin',
+                BoardGameCategoryEntity,
+                'category',
+                'category.board_game_id = game.id AND category.category_id = :categoryId',
+                { categoryId },
+            ],
+            [
+                'innerJoin',
+                BoardGameMechanicEntity,
+                'mechanic',
+                'mechanic.board_game_id = game.id AND mechanic.mechanic_id = :mechanicId',
+                { mechanicId },
+            ],
+        ]);
         expect(game?.userId).toBe('user-1');
         expect(game?.categoryIds).toEqual([categoryId]);
         expect(game?.mechanicIds).toEqual([mechanicId]);
+        expect(game?.ludopediaCategories).toEqual([
+            { id: 15, name: 'Estratégia' },
+        ]);
+        expect(game?.ludopediaMechanics).toEqual([
+            { id: 3, name: 'Colecionar' },
+        ]);
         expect(game?.name).toBe('Catan');
     });
 });
@@ -205,12 +240,22 @@ class RecordingQuery {
     findOneWhere: unknown;
     categoryWhere: unknown;
     mechanicWhere: unknown;
+    ludopediaCategoryWhere: unknown;
+    ludopediaMechanicWhere: unknown;
 
     constructor(
         private readonly row?: { id: string },
         private readonly entity: BoardGameEntity | null = null,
         private readonly categoryIds: readonly string[] = [],
         private readonly mechanicIds: readonly string[] = [],
+        private readonly ludopediaCategories: readonly {
+            id: number;
+            name: string;
+        }[] = [],
+        private readonly ludopediaMechanics: readonly {
+            id: number;
+            name: string;
+        }[] = [],
     ) {}
 
     dataSource(): DataSource {
@@ -242,6 +287,26 @@ class RecordingQuery {
                 }));
             },
         };
+        const ludopediaCategories = {
+            find: async (options: { where: unknown }) => {
+                this.ludopediaCategoryWhere = options.where;
+                return this.ludopediaCategories.map((item) => ({
+                    boardGameId: this.row?.id,
+                    ludopediaCategoryId: item.id,
+                    name: item.name,
+                }));
+            },
+        };
+        const ludopediaMechanics = {
+            find: async (options: { where: unknown }) => {
+                this.ludopediaMechanicWhere = options.where;
+                return this.ludopediaMechanics.map((item) => ({
+                    boardGameId: this.row?.id,
+                    ludopediaMechanicId: item.id,
+                    name: item.name,
+                }));
+            },
+        };
         return {
             manager: {
                 getRepository: (target: unknown) => {
@@ -253,6 +318,12 @@ class RecordingQuery {
                     }
                     if (target === BoardGameMechanicEntity) {
                         return mechanics;
+                    }
+                    if (target === BoardGameLudopediaCategoryEntity) {
+                        return ludopediaCategories;
+                    }
+                    if (target === BoardGameLudopediaMechanicEntity) {
+                        return ludopediaMechanics;
                     }
                     throw new Error('Unexpected repository');
                 },
@@ -324,6 +395,301 @@ class RecordingQuery {
         };
         return builder;
     }
+}
+
+describe('BoardGameRepository.findPageForUser', () => {
+    const categoryId = '6f1b7c2e-8a4d-4e1a-9c3b-2d5f6a7b8c9d';
+    const mechanicId = 'a1b2c3d4-e5f6-4789-a012-3456789abcde';
+
+    it('lists a page without taxonomy joins when no filter is sent', async () => {
+        const queries: unknown[] = [];
+        const dataSource = {
+            manager: {
+                getRepository: () => ({
+                    findAndCount: async (options: unknown) => {
+                        queries.push(options);
+                        return [[], 0];
+                    },
+                }),
+            },
+        } as unknown as DataSource;
+
+        const page = await new BoardGameRepository(dataSource).findPageForUser(
+            'user-1',
+            2,
+            10,
+        );
+
+        expect(page).toEqual({
+            items: [],
+            page: 2,
+            pageSize: 10,
+            totalItems: 0,
+        });
+        expect(queries).toEqual([
+            {
+                where: { userId: 'user-1' },
+                order: { createdAt: 'DESC' },
+                skip: 10,
+                take: 10,
+            },
+        ]);
+    });
+
+    it('filters the page by system category and mechanic together', async () => {
+        const steps: unknown[][] = [];
+        const builder = {
+            where: (...args: unknown[]) => {
+                steps.push(['where', ...args]);
+                return builder;
+            },
+            innerJoin: (...args: unknown[]) => {
+                steps.push(['innerJoin', ...args]);
+                return builder;
+            },
+            distinct: (...args: unknown[]) => {
+                steps.push(['distinct', ...args]);
+                return builder;
+            },
+            orderBy: (...args: unknown[]) => {
+                steps.push(['orderBy', ...args]);
+                return builder;
+            },
+            skip: (...args: unknown[]) => {
+                steps.push(['skip', ...args]);
+                return builder;
+            },
+            take: (...args: unknown[]) => {
+                steps.push(['take', ...args]);
+                return builder;
+            },
+            getManyAndCount: async () => {
+                steps.push(['getManyAndCount']);
+                return [[], 0];
+            },
+        };
+        const dataSource = {
+            manager: {
+                getRepository: () => ({
+                    createQueryBuilder: (alias: string) => {
+                        steps.push(['createQueryBuilder', alias]);
+                        return builder;
+                    },
+                }),
+            },
+        } as unknown as DataSource;
+
+        const page = await new BoardGameRepository(dataSource).findPageForUser(
+            'user-1',
+            2,
+            10,
+            { categoryId, mechanicId },
+        );
+
+        expect(page).toEqual({
+            items: [],
+            page: 2,
+            pageSize: 10,
+            totalItems: 0,
+        });
+        expect(steps).toEqual([
+            ['createQueryBuilder', 'game'],
+            ['where', 'game.user_id = :userId', { userId: 'user-1' }],
+            [
+                'innerJoin',
+                BoardGameCategoryEntity,
+                'category',
+                'category.board_game_id = game.id AND category.category_id = :categoryId',
+                { categoryId },
+            ],
+            [
+                'innerJoin',
+                BoardGameMechanicEntity,
+                'mechanic',
+                'mechanic.board_game_id = game.id AND mechanic.mechanic_id = :mechanicId',
+                { mechanicId },
+            ],
+            ['distinct', true],
+            ['orderBy', 'game.created_at', 'DESC'],
+            ['skip', 10],
+            ['take', 10],
+            ['getManyAndCount'],
+        ]);
+    });
+});
+
+describe('BoardGameRepository.save', () => {
+    const categoryId = '6f1b7c2e-8a4d-4e1a-9c3b-2d5f6a7b8c9d';
+    const mechanicId = 'a1b2c3d4-e5f6-4789-a012-3456789abcde';
+
+    it('persists system links and the ludopedia snapshot and reads them back', async () => {
+        const store = new MemoryBoardGames();
+        const repository = new BoardGameRepository(store.dataSource());
+        const game = BoardGame.create({
+            userId: 'user-1',
+            name: 'Azul',
+            level: 1,
+            complexity: 1.8,
+            playTimeMinutes: 45,
+            minPlayers: 2,
+            maxPlayers: 4,
+            purchasedAt: '2026-05-10',
+            imageUrl: 'https://exemplo.com/azul.jpg',
+            categoryIds: [categoryId],
+            mechanicIds: [mechanicId],
+            ludopediaCategories: [
+                { id: 4, name: 'Estratégia' },
+                { id: 8, name: 'Família' },
+            ],
+            ludopediaMechanics: [{ id: 9, name: 'Cooperativo' }],
+            now: new Date('2026-10-14T12:00:00.000Z'),
+        });
+
+        await repository.save(game);
+        const loaded = await repository.findByIdForUser(game.id, game.userId);
+
+        expect(loaded?.categoryIds).toEqual([categoryId]);
+        expect(loaded?.mechanicIds).toEqual([mechanicId]);
+        expect(loaded?.ludopediaCategories).toEqual([
+            { id: 4, name: 'Estratégia' },
+            { id: 8, name: 'Família' },
+        ]);
+        expect(loaded?.ludopediaMechanics).toEqual([
+            { id: 9, name: 'Cooperativo' },
+        ]);
+    });
+
+    it('replaces the previous ludopedia snapshot on the next save', async () => {
+        const store = new MemoryBoardGames();
+        const repository = new BoardGameRepository(store.dataSource());
+        const game = BoardGame.create({
+            userId: 'user-1',
+            name: 'Azul',
+            level: 1,
+            complexity: 1.8,
+            playTimeMinutes: 45,
+            minPlayers: 2,
+            maxPlayers: 4,
+            categoryIds: [categoryId],
+            mechanicIds: [],
+            ludopediaCategories: [{ id: 4, name: 'Estratégia' }],
+            ludopediaMechanics: [{ id: 9, name: 'Cooperativo' }],
+            now: new Date('2026-10-14T12:00:00.000Z'),
+        });
+        await repository.save(game);
+
+        game.update({
+            ludopediaCategories: [],
+            ludopediaMechanics: [{ id: 1, name: 'Blefe' }],
+            now: new Date('2026-10-14T13:00:00.000Z'),
+        });
+        await repository.save(game);
+        const loaded = await repository.findByIdForUser(game.id, game.userId);
+
+        expect(loaded?.categoryIds).toEqual([categoryId]);
+        expect(loaded?.ludopediaCategories).toEqual([]);
+        expect(loaded?.ludopediaMechanics).toEqual([{ id: 1, name: 'Blefe' }]);
+        expect(
+            store.ludopediaCategories.filter(
+                (row) => row.boardGameId === game.id,
+            ),
+        ).toEqual([]);
+    });
+});
+
+class MemoryBoardGames {
+    private readonly games: BoardGameEntity[] = [];
+    private readonly categories: {
+        boardGameId: string;
+        categoryId: string;
+    }[] = [];
+    private readonly mechanics: { boardGameId: string; mechanicId: string }[] =
+        [];
+    readonly ludopediaCategories: {
+        boardGameId: string;
+        ludopediaCategoryId: number;
+        name: string;
+    }[] = [];
+    private readonly ludopediaMechanics: {
+        boardGameId: string;
+        ludopediaMechanicId: number;
+        name: string;
+    }[] = [];
+
+    dataSource(): DataSource {
+        return {
+            manager: {
+                getRepository: (target: unknown) => {
+                    if (target === BoardGameEntity) {
+                        return {
+                            save: async (entity: BoardGameEntity) => {
+                                const index = this.games.findIndex(
+                                    (game) => game.id === entity.id,
+                                );
+                                if (index >= 0) {
+                                    this.games[index] = entity;
+                                } else {
+                                    this.games.push(entity);
+                                }
+                                return entity;
+                            },
+                            findOne: async (options: {
+                                where: {
+                                    id?: string;
+                                    userId?: string;
+                                    name?: string;
+                                };
+                            }) =>
+                                this.games.find(
+                                    (game) =>
+                                        (options.where.id === undefined ||
+                                            game.id === options.where.id) &&
+                                        (options.where.userId === undefined ||
+                                            game.userId ===
+                                                options.where.userId) &&
+                                        (options.where.name === undefined ||
+                                            game.name === options.where.name),
+                                ) ?? null,
+                        };
+                    }
+                    if (target === BoardGameCategoryEntity) {
+                        return linkRepository(this.categories);
+                    }
+                    if (target === BoardGameMechanicEntity) {
+                        return linkRepository(this.mechanics);
+                    }
+                    if (target === BoardGameLudopediaCategoryEntity) {
+                        return linkRepository(this.ludopediaCategories);
+                    }
+                    if (target === BoardGameLudopediaMechanicEntity) {
+                        return linkRepository(this.ludopediaMechanics);
+                    }
+                    throw new Error('Unexpected repository');
+                },
+            },
+        } as unknown as DataSource;
+    }
+}
+
+function linkRepository<T extends { boardGameId: string }>(rows: T[]) {
+    return {
+        delete: async (where: { boardGameId: string }) => {
+            for (let index = rows.length - 1; index >= 0; index -= 1) {
+                if (rows[index]?.boardGameId === where.boardGameId) {
+                    rows.splice(index, 1);
+                }
+            }
+        },
+        insert: async (values: T | T[]) => {
+            rows.push(...(Array.isArray(values) ? values : [values]));
+        },
+        find: async (options: {
+            where: { boardGameId: { value: string[] } };
+        }) =>
+            rows.filter((row) =>
+                options.where.boardGameId.value.includes(row.boardGameId),
+            ),
+    };
 }
 
 function drawnEntity(): BoardGameEntity {

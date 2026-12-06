@@ -5,6 +5,7 @@ import {
     BOARD_GAME_REPOSITORY,
     type IBoardGameRepository,
 } from '../IBoardGameRepository.js';
+import type { BoardGameListFilters } from './BoardGameListFilters.js';
 
 @Injectable()
 export class ListBoardGames {
@@ -17,12 +18,23 @@ export class ListBoardGames {
         userId: string;
         page: number;
         pageSize: number;
+        categoryId?: string;
+        mechanicId?: string;
     }): Promise<Page<BoardGame>> {
         assertPage(input.page, input.pageSize);
+        const filters: BoardGameListFilters = {
+            ...(input.categoryId !== undefined
+                ? { categoryId: input.categoryId }
+                : {}),
+            ...(input.mechanicId !== undefined
+                ? { mechanicId: input.mechanicId }
+                : {}),
+        };
         return this.boardGames.findPageForUser(
             input.userId,
             input.page,
             input.pageSize,
+            filters,
         );
     }
 }

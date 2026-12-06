@@ -200,6 +200,148 @@ describe('BoardGame', () => {
         expect(game.level).toBe(3);
     });
 
+    it('stores an empty ludopedia snapshot', () => {
+        const game = BoardGame.create({
+            ...valid,
+            ludopediaCategories: [],
+            ludopediaMechanics: [],
+        });
+        expect(game.ludopediaCategories).toEqual([]);
+        expect(game.ludopediaMechanics).toEqual([]);
+        expect(game.categoryIds).toEqual([]);
+        expect(game.mechanicIds).toEqual([]);
+    });
+
+    it('deduplicates a ludopedia snapshot by id and trims the kept name', () => {
+        const game = BoardGame.create({
+            ...valid,
+            categoryIds: ['category-1', 'category-1'],
+            mechanicIds: ['mechanic-1'],
+            ludopediaCategories: [
+                { id: 7, name: '  Euro  ' },
+                { id: 7, name: 'Outro' },
+                { id: 8, name: 'Família' },
+            ],
+            ludopediaMechanics: [
+                { id: 3, name: '  Cooperativo ' },
+                { id: 3, name: 'Ignorado' },
+            ],
+        });
+        expect(game.categoryIds).toEqual(['category-1']);
+        expect(game.mechanicIds).toEqual(['mechanic-1']);
+        expect(game.ludopediaCategories).toEqual([
+            { id: 7, name: 'Euro' },
+            { id: 8, name: 'Família' },
+        ]);
+        expect(game.ludopediaMechanics).toEqual([
+            { id: 3, name: 'Cooperativo' },
+        ]);
+    });
+
+    it('rejects an invalid ludopedia id or name', () => {
+        expect(() =>
+            BoardGame.create({
+                ...valid,
+                ludopediaCategories: [{ id: 0, name: 'Euro' }],
+            }),
+        ).toThrow('Ludopedia id must be a positive integer');
+        expect(() =>
+            BoardGame.create({
+                ...valid,
+                ludopediaMechanics: [{ id: 1.5, name: 'Blefe' }],
+            }),
+        ).toThrow('Ludopedia id must be a positive integer');
+        expect(() =>
+            BoardGame.create({
+                ...valid,
+                ludopediaCategories: [{ id: -4, name: 'Euro' }],
+            }),
+        ).toThrow('Ludopedia id must be a positive integer');
+        expect(() =>
+            BoardGame.create({
+                ...valid,
+                ludopediaMechanics: [{ id: 2, name: '   ' }],
+            }),
+        ).toThrow('Ludopedia name must be between 1 and 80 characters');
+        expect(() =>
+            BoardGame.create({
+                ...valid,
+                ludopediaCategories: [{ id: 2, name: 'a'.repeat(81) }],
+            }),
+        ).toThrow('Ludopedia name must be between 1 and 80 characters');
+        const game = BoardGame.create({
+            ...valid,
+            ludopediaCategories: [{ id: 2, name: 'a'.repeat(80) }],
+        });
+        expect(game.ludopediaCategories).toEqual([
+            { id: 2, name: 'a'.repeat(80) },
+        ]);
+    });
+
+    it('replaces only the ludopedia list sent on update', () => {
+        const game = BoardGame.create({
+            ...valid,
+            ludopediaCategories: [{ id: 1, name: 'Euro' }],
+            ludopediaMechanics: [{ id: 2, name: 'Draft' }],
+        });
+        game.update({ name: 'Azul', now });
+        expect(game.ludopediaCategories).toEqual([{ id: 1, name: 'Euro' }]);
+        expect(game.ludopediaMechanics).toEqual([{ id: 2, name: 'Draft' }]);
+
+        game.update({
+            ludopediaCategories: [{ id: 9, name: '  Família ' }],
+            now,
+        });
+        expect(game.ludopediaCategories).toEqual([{ id: 9, name: 'Família' }]);
+        expect(game.ludopediaMechanics).toEqual([{ id: 2, name: 'Draft' }]);
+
+        game.update({ ludopediaMechanics: [], now });
+        expect(game.ludopediaMechanics).toEqual([]);
+        expect(game.ludopediaCategories).toEqual([{ id: 9, name: 'Família' }]);
+    });
+
+    it('keeps the previous ludopedia snapshot when the replacement is invalid', () => {
+        const game = BoardGame.create({
+            ...valid,
+            ludopediaMechanics: [{ id: 2, name: 'Draft' }],
+        });
+        expect(() =>
+            game.update({
+                ludopediaMechanics: [{ id: 3, name: ' ' }],
+                now,
+            }),
+        ).toThrow(ValidationError);
+        expect(game.ludopediaMechanics).toEqual([{ id: 2, name: 'Draft' }]);
+    });
+
+    it('rehydrates a ludopedia snapshot and drops repeated ids', () => {
+        const game = rehydrate({
+            level: 2,
+            ludopediaCategories: [
+                { id: 3, name: '  Família ' },
+                { id: 3, name: 'Outra' },
+            ],
+            ludopediaMechanics: [{ id: 8, name: 'Blefe' }],
+        });
+        expect(game.ludopediaCategories).toEqual([{ id: 3, name: 'Família' }]);
+        expect(game.ludopediaMechanics).toEqual([{ id: 8, name: 'Blefe' }]);
+    });
+
+    it('rejects an invalid ludopedia snapshot when rehydrating', () => {
+        expect(() =>
+            rehydrate({
+                level: 2,
+                ludopediaCategories: [{ id: -1, name: 'Euro' }],
+            }),
+        ).toThrow('Ludopedia id must be a positive integer');
+        expect(() =>
+            rehydrate({
+                level: 2,
+                ludopediaMechanics: [{ id: 1, name: '   ' }],
+            }),
+        ).toThrow('Ludopedia name must be between 1 and 80 characters');
+    });
+
     it('keeps a purchase date when omitted and clears it when set to null', () => {
         const game = BoardGame.create(valid);
         game.update({ name: 'Azul', now });
@@ -212,7 +354,11 @@ describe('BoardGame', () => {
     });
 });
 
-function rehydrate(input: { level: number }): BoardGame {
+function rehydrate(input: {
+    level: number;
+    ludopediaCategories?: { id: number; name: string }[];
+    ludopediaMechanics?: { id: number; name: string }[];
+}): BoardGame {
     return BoardGame.rehydrate({
         id: 'game-1',
         userId: 'user-1',
@@ -226,6 +372,8 @@ function rehydrate(input: { level: number }): BoardGame {
         imageUrl: 'https://cdn.example/covers/azul.jpg',
         categoryIds: [],
         mechanicIds: [],
+        ludopediaCategories: input.ludopediaCategories,
+        ludopediaMechanics: input.ludopediaMechanics,
         createdAt: new Date('2026-01-01T00:00:00.000Z'),
         updatedAt: new Date('2026-01-02T00:00:00.000Z'),
     });

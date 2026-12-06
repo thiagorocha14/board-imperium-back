@@ -9,7 +9,11 @@ import {
 } from '../../Mechanic/IMechanicRepository.js';
 import { ConflictError } from '../../Shared/DomainError.js';
 import { UNIT_OF_WORK, type IUnitOfWork } from '../../Shared/IUnitOfWork.js';
-import { BoardGame, normalizeBoardGameName } from '../BoardGame.js';
+import {
+    BoardGame,
+    normalizeBoardGameName,
+    type LudopediaTaxon,
+} from '../BoardGame.js';
 import {
     assertMechanicsExist,
     assertOwnedCategories,
@@ -31,6 +35,8 @@ export interface CreateBoardGameInput {
     imageUrl: string | null;
     categoryIds: readonly string[];
     mechanicIds: readonly string[];
+    ludopediaCategories: readonly LudopediaTaxon[];
+    ludopediaMechanics: readonly LudopediaTaxon[];
 }
 
 @Injectable()

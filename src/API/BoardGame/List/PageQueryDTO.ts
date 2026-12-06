@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsInt, IsOptional, IsUUID, Max, Min } from 'class-validator';
 
 export class PageQueryDTO {
     @ApiPropertyOptional({ default: 1, minimum: 1 })
@@ -17,4 +17,14 @@ export class PageQueryDTO {
     @Min(1)
     @Max(100)
     pageSize?: number;
+
+    @ApiPropertyOptional({ format: 'uuid' })
+    @IsOptional()
+    @IsUUID('all')
+    categoryId?: string;
+
+    @ApiPropertyOptional({ format: 'uuid' })
+    @IsOptional()
+    @IsUUID('all')
+    mechanicId?: string;
 }

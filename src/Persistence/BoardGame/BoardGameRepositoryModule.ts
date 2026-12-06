@@ -3,6 +3,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { BOARD_GAME_REPOSITORY } from '../../Domain/BoardGame/IBoardGameRepository.js';
 import { BoardGameCategoryEntity } from './BoardGameCategoryEntity.js';
 import { BoardGameEntity } from './BoardGameEntity.js';
+import { BoardGameLudopediaCategoryEntity } from './BoardGameLudopediaCategoryEntity.js';
+import { BoardGameLudopediaMechanicEntity } from './BoardGameLudopediaMechanicEntity.js';
 import { BoardGameMechanicEntity } from './BoardGameMechanicEntity.js';
 import { BoardGameRepository } from './BoardGameRepository.js';
 
@@ -12,6 +14,8 @@ import { BoardGameRepository } from './BoardGameRepository.js';
             BoardGameEntity,
             BoardGameCategoryEntity,
             BoardGameMechanicEntity,
+            BoardGameLudopediaCategoryEntity,
+            BoardGameLudopediaMechanicEntity,
         ]),
     ],
     providers: [

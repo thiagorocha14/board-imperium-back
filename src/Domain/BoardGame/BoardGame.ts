@@ -1,3 +1,4 @@
+import { CATEGORY_NAME_MAX } from '../Category/Category.js';
 import { Complexity } from '../Shared/Complexity.js';
 import { createId } from '../Shared/createId.js';
 import { ValidationError } from '../Shared/DomainError.js';
@@ -5,6 +6,11 @@ import { PlayerRange } from '../Shared/PlayerRange.js';
 import { GameImage } from './GameImage.js';
 import { Level } from './Level.js';
 import { PurchaseDate } from './PurchaseDate.js';
+
+export interface LudopediaTaxon {
+    id: number;
+    name: string;
+}
 
 export const BOARD_GAME_NAME_MAX = 150;
 
@@ -21,6 +27,8 @@ export class BoardGame {
         private imageValue: GameImage | null,
         private categoryIdValues: readonly string[],
         private mechanicIdValues: readonly string[],
+        private ludopediaCategoryValues: readonly LudopediaTaxon[],
+        private ludopediaMechanicValues: readonly LudopediaTaxon[],
         readonly createdAt: Date,
         private updatedAtValue: Date,
     ) {}
@@ -37,6 +45,8 @@ export class BoardGame {
         imageUrl?: string | null;
         categoryIds: readonly string[];
         mechanicIds: readonly string[];
+        ludopediaCategories?: readonly LudopediaTaxon[];
+        ludopediaMechanics?: readonly LudopediaTaxon[];
         now?: Date;
     }): BoardGame {
         const now = input.now ?? new Date();
@@ -59,6 +69,8 @@ export class BoardGame {
             image,
             uniqueIds(input.categoryIds),
             uniqueIds(input.mechanicIds),
+            normalizeLudopediaTaxa(input.ludopediaCategories ?? []),
+            normalizeLudopediaTaxa(input.ludopediaMechanics ?? []),
             now,
             now,
         );
@@ -77,6 +89,8 @@ export class BoardGame {
         imageUrl: string | null;
         categoryIds: readonly string[];
         mechanicIds: readonly string[];
+        ludopediaCategories?: readonly LudopediaTaxon[];
+        ludopediaMechanics?: readonly LudopediaTaxon[];
         createdAt: Date;
         updatedAt: Date;
     }): BoardGame {
@@ -94,6 +108,8 @@ export class BoardGame {
             input.imageUrl === null ? null : GameImage.create(input.imageUrl),
             input.categoryIds,
             input.mechanicIds,
+            normalizeLudopediaTaxa(input.ludopediaCategories ?? []),
+            normalizeLudopediaTaxa(input.ludopediaMechanics ?? []),
             input.createdAt,
             input.updatedAt,
         );
@@ -139,6 +155,20 @@ export class BoardGame {
         return [...this.mechanicIdValues];
     }
 
+    get ludopediaCategories(): readonly LudopediaTaxon[] {
+        return this.ludopediaCategoryValues.map((item) => ({
+            id: item.id,
+            name: item.name,
+        }));
+    }
+
+    get ludopediaMechanics(): readonly LudopediaTaxon[] {
+        return this.ludopediaMechanicValues.map((item) => ({
+            id: item.id,
+            name: item.name,
+        }));
+    }
+
     get updatedAt(): Date {
         return this.updatedAtValue;
     }
@@ -154,6 +184,8 @@ export class BoardGame {
         imageUrl?: string | null;
         categoryIds?: readonly string[];
         mechanicIds?: readonly string[];
+        ludopediaCategories?: readonly LudopediaTaxon[];
+        ludopediaMechanics?: readonly LudopediaTaxon[];
         now: Date;
     }): void {
         if (input.name !== undefined) {
@@ -191,6 +223,16 @@ export class BoardGame {
         }
         if (input.mechanicIds !== undefined) {
             this.mechanicIdValues = uniqueIds(input.mechanicIds);
+        }
+        if (input.ludopediaCategories !== undefined) {
+            this.ludopediaCategoryValues = normalizeLudopediaTaxa(
+                input.ludopediaCategories,
+            );
+        }
+        if (input.ludopediaMechanics !== undefined) {
+            this.ludopediaMechanicValues = normalizeLudopediaTaxa(
+                input.ludopediaMechanics,
+            );
         }
         this.updatedAtValue = input.now;
     }
@@ -236,4 +278,43 @@ function assertPlayTime(playTimeMinutes: number): number {
 
 function uniqueIds(ids: readonly string[]): string[] {
     return [...new Set(ids)];
+}
+
+function normalizeLudopediaTaxa(
+    items: readonly LudopediaTaxon[],
+): LudopediaTaxon[] {
+    if (!Array.isArray(items)) {
+        throw new ValidationError('Ludopedia taxonomy must be a list');
+    }
+    const seen = new Set<number>();
+    const normalized: LudopediaTaxon[] = [];
+    for (const item of items) {
+        if (!Number.isInteger(item?.id) || item.id <= 0) {
+            throw new ValidationError(
+                'Ludopedia id must be a positive integer',
+            );
+        }
+        const name = normalizeLudopediaName(item?.name);
+        if (seen.has(item.id)) {
+            continue;
+        }
+        seen.add(item.id);
+        normalized.push({ id: item.id, name });
+    }
+    return normalized;
+}
+
+function normalizeLudopediaName(name: string): string {
+    if (typeof name !== 'string') {
+        throw new ValidationError(
+            `Ludopedia name must be between 1 and ${CATEGORY_NAME_MAX} characters`,
+        );
+    }
+    const normalized = name.trim();
+    if (normalized.length === 0 || normalized.length > CATEGORY_NAME_MAX) {
+        throw new ValidationError(
+            `Ludopedia name must be between 1 and ${CATEGORY_NAME_MAX} characters`,
+        );
+    }
+    return normalized;
 }

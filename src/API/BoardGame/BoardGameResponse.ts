@@ -13,6 +13,8 @@ export function toBoardGameResponse(game: BoardGame) {
         imageUrl: game.imageUrl,
         categoryIds: game.categoryIds,
         mechanicIds: game.mechanicIds,
+        ludopediaCategories: game.ludopediaCategories,
+        ludopediaMechanics: game.ludopediaMechanics,
         createdAt: game.createdAt.toISOString(),
         updatedAt: game.updatedAt.toISOString(),
     };

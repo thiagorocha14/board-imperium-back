@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
     ArrayUnique,
     IsArray,
@@ -14,10 +15,12 @@ import {
     Min,
     MinLength,
     Validate,
+    ValidateNested,
 } from 'class-validator';
 import { GAME_IMAGE_URL_MAX } from '../../../Domain/BoardGame/GameImage.js';
 import { LEVEL_MAX, LEVEL_MIN } from '../../../Domain/BoardGame/Level.js';
 import { PURCHASE_DATE_PATTERN } from '../../../Domain/BoardGame/PurchaseDate.js';
+import { LudopediaTaxonDTO } from '../LudopediaTaxonDTO.js';
 import { PlayerRangeConstraint } from '../PlayerRangeConstraint.js';
 
 export class CreateBoardGameDTO {
@@ -80,4 +83,20 @@ export class CreateBoardGameDTO {
     @ArrayUnique()
     @IsUUID('all', { each: true })
     mechanicIds?: string[];
+
+    @ApiPropertyOptional({ type: [LudopediaTaxonDTO] })
+    @IsOptional()
+    @IsArray()
+    @ArrayUnique((item: LudopediaTaxonDTO) => item.id)
+    @ValidateNested({ each: true })
+    @Type(() => LudopediaTaxonDTO)
+    ludopediaCategories?: LudopediaTaxonDTO[];
+
+    @ApiPropertyOptional({ type: [LudopediaTaxonDTO] })
+    @IsOptional()
+    @IsArray()
+    @ArrayUnique((item: LudopediaTaxonDTO) => item.id)
+    @ValidateNested({ each: true })
+    @Type(() => LudopediaTaxonDTO)
+    ludopediaMechanics?: LudopediaTaxonDTO[];
 }

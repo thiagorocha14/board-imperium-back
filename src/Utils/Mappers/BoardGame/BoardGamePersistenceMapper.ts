@@ -1,4 +1,7 @@
-import { BoardGame } from '../../../Domain/BoardGame/BoardGame.js';
+import {
+    BoardGame,
+    type LudopediaTaxon,
+} from '../../../Domain/BoardGame/BoardGame.js';
 import { BoardGameEntity } from '../../../Persistence/BoardGame/BoardGameEntity.js';
 
 export function toBoardGameEntity(game: BoardGame): BoardGameEntity {
@@ -22,6 +25,8 @@ export function toBoardGame(
     entity: BoardGameEntity,
     categoryIds: readonly string[],
     mechanicIds: readonly string[],
+    ludopediaCategories: readonly LudopediaTaxon[],
+    ludopediaMechanics: readonly LudopediaTaxon[],
 ): BoardGame {
     return BoardGame.rehydrate({
         id: entity.id,
@@ -36,6 +41,8 @@ export function toBoardGame(
         imageUrl: entity.imageUrl,
         categoryIds,
         mechanicIds,
+        ludopediaCategories,
+        ludopediaMechanics,
         createdAt: entity.createdAt,
         updatedAt: entity.updatedAt,
     });

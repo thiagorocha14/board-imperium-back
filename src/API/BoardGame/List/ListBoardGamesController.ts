@@ -20,6 +20,8 @@ export class ListBoardGamesController {
             userId: user.id,
             page: query.page ?? 1,
             pageSize: query.pageSize ?? 20,
+            categoryId: query.categoryId,
+            mechanicId: query.mechanicId,
         });
         return {
             items: page.items.map(toBoardGameResponse),

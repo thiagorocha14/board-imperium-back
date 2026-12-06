@@ -30,6 +30,8 @@ export class UpdateBoardGameController {
             imageUrl: body.imageUrl,
             categoryIds: body.categoryIds,
             mechanicIds: body.mechanicIds,
+            ludopediaCategories: body.ludopediaCategories,
+            ludopediaMechanics: body.ludopediaMechanics,
         });
         return toBoardGameResponse(game);
     }

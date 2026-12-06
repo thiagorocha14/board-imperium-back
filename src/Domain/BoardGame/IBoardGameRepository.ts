@@ -1,6 +1,7 @@
 import type { Page } from '../Shared/Page.js';
 import type { BoardGame } from './BoardGame.js';
 import type { BoardGameDrawFilters } from './Draw/BoardGameDrawFilters.js';
+import type { BoardGameListFilters } from './List/BoardGameListFilters.js';
 
 export const BOARD_GAME_REPOSITORY = Symbol('BOARD_GAME_REPOSITORY');
 
@@ -11,6 +12,7 @@ export interface IBoardGameRepository {
         userId: string,
         page: number,
         pageSize: number,
+        filters?: BoardGameListFilters,
     ): Promise<Page<BoardGame>>;
     findAllForUser(userId: string): Promise<BoardGame[]>;
     drawForUser(
